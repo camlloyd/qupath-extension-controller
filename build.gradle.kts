@@ -26,9 +26,10 @@ dependencies {
     compileOnly("io.github.qupath:qupath-gui-fx:0.7.0")
     compileOnly("org.jfxtras:jfxtras-common:17-r1")
 
-    // Bundled into the fat jar
-    implementation("org.hid4java:hid4java:0.8.0")
+    // Provided by QuPath at runtime; calls the hidapi libraries in src/main/resources
+    compileOnly("net.java.dev.jna:jna:5.16.0")
 
+    testImplementation("net.java.dev.jna:jna:5.16.0")
     testImplementation(libs.junit)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 

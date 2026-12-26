@@ -1,6 +1,5 @@
 package qupath.ext.controller.input;
 
-import org.hid4java.HidDevice;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -88,7 +87,7 @@ public final class DualSenseLightbar {
     }
 
     private static int write(HidDevice device, byte[] payload) {
-        var result = device.write(payload, payload.length, USB_OUTPUT_REPORT_ID);
+        var result = device.write(payload, USB_OUTPUT_REPORT_ID);
         if (result < 0)
             logger.warn("DualSense lightbar write failed: {}", device.getLastErrorMessage());
         return result;
