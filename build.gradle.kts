@@ -29,6 +29,9 @@ dependencies {
     // Bundled into the fat jar
     implementation("org.hid4java:hid4java:0.8.0")
 
+    testImplementation(libs.junit)
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+
 }
 
 tasks.shadowJar {
