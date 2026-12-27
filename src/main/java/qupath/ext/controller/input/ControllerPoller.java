@@ -8,10 +8,6 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
-import org.hid4java.HidDevice;
-import org.hid4java.HidManager;
-import org.hid4java.HidServices;
-import org.hid4java.HidServicesSpecification;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import qupath.ext.controller.mapping.ControllerMapping;
@@ -53,7 +49,6 @@ public class ControllerPoller {
     private volatile Map<String, Float> cachedValues = Map.of();
     private final AtomicBoolean newDataPending = new AtomicBoolean();
 
-    private volatile HidServices hidServices;
     private volatile HidDevice activeDevice;
     private volatile HidControllerDriver activeDriver;
 
@@ -75,14 +70,11 @@ public class ControllerPoller {
 
     public void refreshControllers() {
         try {
-            var services = getHidServices();
-            services.scan();
-
             HidDevice selected = null;
             HidControllerDriver selectedDriver = null;
             int total = 0;
 
-            for (var device : services.getAttachedHidDevices()) {
+            for (var device : HidDevice.listAttached()) {
                 total++;
                 for (var driver : drivers) {
                     if (driver.matches(device)) {
@@ -94,6 +86,12 @@ public class ControllerPoller {
                     }
                 }
             }
+
+            // Keep an already open controller rather than opening it a second time
+            var current = activeDevice;
+            if (selected != null && current != null && current.isOpen()
+                    && current.getPath().equals(selected.getPath()))
+                selected = current;
 
             activateDevice(selected, selectedDriver);
             updateInputs(selected, selectedDriver);
@@ -109,31 +107,13 @@ public class ControllerPoller {
         }
     }
 
-    private synchronized HidServices getHidServices() {
-        var services = hidServices;
-        if (services != null)
-            return services;
-
-        var specification = new HidServicesSpecification();
-        specification.setAutoStart(false);
-        specification.setAutoShutdown(true);
-        specification.setAutoDataRead(false);
-        services = HidManager.getHidServices(specification);
-        services.start();
-        hidServices = services;
-        return services;
-    }
-
     private void activateDevice(HidDevice selected, HidControllerDriver driver) {
         HidDevice deviceToStart = null;
         synchronized (deviceLock) {
-            var current = activeDevice;
-            if (current != null && current != selected)
-                current.close();
-
             if (activeDriver != null)
                 activeDriver.reset();
 
+            // The previous device's reader thread sees this change and closes that device
             activeDevice = selected;
             activeDriver = driver;
             lastValues.clear();
@@ -168,6 +148,10 @@ public class ControllerPoller {
                 try {
                     var bytesRead = device.read(buffer, 50);
                     if (device != activeDevice) break;
+                    if (bytesRead < 0) {
+                        logger.warn("Lost connection to HID device {}", device.getProduct());
+                        break;
+                    }
                     if (bytesRead >= 10) {
                         var parsed = driver.parseReport(buffer, bytesRead);
                         if (!parsed.isEmpty()) {
@@ -181,6 +165,14 @@ public class ControllerPoller {
                     break;
                 }
             }
+            // Only this thread closes the device, as closing during a read can crash the JVM
+            synchronized (deviceLock) {
+                device.close();
+            }
+            Platform.runLater(() -> {
+                if (device == activeDevice && !device.isOpen())
+                    activateDevice(null, null);
+            });
         }, "controller-hid-poller");
         thread.setDaemon(true);
         thread.start();

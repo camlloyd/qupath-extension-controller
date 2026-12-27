@@ -1,7 +1,5 @@
 package qupath.ext.controller.input;
 
-import org.hid4java.HidDevice;
-
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -127,7 +125,7 @@ public class Xbox360Driver implements HidControllerDriver {
     public boolean setRumble(HidDevice device, int left, int right) {
         var r = (byte) (right > 0 ? Math.max(128, Math.min(255, right * 6)) : 0);
         var report = new byte[]{0x00, 0x08, 0x00, (byte) left, r, 0x00, 0x00, 0x00};
-        return device.write(report, report.length, (byte) 0x00) >= 0;
+        return device.write(report, (byte) 0x00) >= 0;
     }
 
     @Override
